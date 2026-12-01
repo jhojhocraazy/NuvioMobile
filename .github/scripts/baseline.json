@@ -1,0 +1,12 @@
+{
+  "schemaVersion": 1,
+  "updatedAt": "2026-12-01T19:59:40.1272362-03:00",
+  "repos": {
+    "NuvioMobile": {
+      "baseCommit": "322f59447e1df6e18a2c6992ac601a1da946ce40",
+      "upstreamRef": "upstream/cmp-rewrite",
+      "updatedAt": "2026-12-01T19:59:40.1234987-03:00",
+      "note": "Baseline fixada para o workflow single-repo"
+    }
+  }
+}
