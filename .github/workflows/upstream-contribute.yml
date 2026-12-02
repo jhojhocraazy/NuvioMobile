@@ -174,11 +174,28 @@ jobs:
           No linked issue - consolidated localization batch.
           '@
 
-          $existing = gh pr list --repo NuvioMedia/NuvioMobile --state open --head $head --json number --jq ".[0].number" 2>$null
-          if ($existing) {
-            gh pr edit --repo NuvioMedia/NuvioMobile $existing --title "i18n(pt-BR): catalogo consolidado do fork" --body $body
-            Write-Output "PR atualizada: https://github.com/NuvioMedia/NuvioMobile/pull/$existing"
+          $maxTentativas = 3
+          $ok = $false
+          for ($tentativa = 1; $tentativa -le $maxTentativas; $tentativa++) {
+            $existing = gh pr list --repo NuvioMedia/NuvioMobile --state open --head $head --json number --jq ".[0].number" 2>$null
+            if ($existing) {
+              gh pr edit --repo NuvioMedia/NuvioMobile $existing --title "i18n(pt-BR): catalogo consolidado do fork" --body $body
+              if ($LASTEXITCODE -eq 0) {
+                Write-Output "PR atualizada: https://github.com/NuvioMedia/NuvioMobile/pull/$existing"
+                $ok = $true
+                break
+              }
+            }
+            else {
+              gh pr create --repo NuvioMedia/NuvioMobile --base $env:UPSTREAM_BRANCH --head $head --title "i18n(pt-BR): catalogo consolidado do fork" --body $body
+              if ($LASTEXITCODE -eq 0) {
+                $ok = $true
+                break
+              }
+            }
+            if ($tentativa -lt $maxTentativas) {
+              Write-Output "::warning title=PR RETRY::Tentativa $tentativa de $maxTentativas falhou; aguardando 5s pela indexacao da branch $head"
+              Start-Sleep -Seconds 5
+            }
           }
-          else {
-            gh pr create --repo NuvioMedia/NuvioMobile --base $env:UPSTREAM_BRANCH --head $head --title "i18n(pt-BR): catalogo consolidado do fork" --body $body
-          }
+          if (-not $ok) { throw "nao foi possivel abrir ou atualizar a PR apos $maxTentativas tentativas" }
