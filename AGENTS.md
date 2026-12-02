@@ -44,3 +44,11 @@
 
 | chave | arquivo | EN | família/eixo inferido | pt-BR escolhido | evidência | alternativa rejeitada | motivo |
 | --- | --- | --- | --- | --- | --- | --- | --- |
+
+## 9. Entrega por Arquivo e Gatilho de Fila Zerada
+
+- Toda entrega de tradução é dividida em **1 Pull Request por arquivo `.xml` individual** do diretório `composeApp/src/commonMain/composeResources/values-pt-rBR/`. É proibida PR que misture dois ou mais arquivos de catálogo.
+- Toda PR de tradução é marcada com a etiqueta **`i18n-batch`**. PR sem a etiqueta não entra na fila consolidada.
+- A PR contém exclusivamente o arquivo do seu lote, mais nada: sem `AGENTS.md`, sem `baseline.json`, sem `.github/`.
+- O envio ao repositório oficial é consolidado, não por arquivo: quando a última PR de tradução é mesclada, a fila zera e o workflow `upstream-contribute.yml` abre uma única PR em `NuvioMedia/NuvioMobile` com o diretório `values-pt-rBR/` inteiro, a partir de `upstream/cmp-rewrite`.
+- Enquanto houver qualquer PR aberta com `i18n-batch`, o envio consolidado permanece bloqueado; o workflow apenas registra a fila pendente.

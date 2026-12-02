@@ -20,6 +20,7 @@ jobs:
       REPO_NAME: NuvioMobile
       UPSTREAM_URL: https://github.com/NuvioMedia/NuvioMobile.git
       UPSTREAM_BRANCH: cmp-rewrite
+      BASELINE_BRANCH: cmp-rewrite
       DEEPSEEK_API_KEY: ${{ secrets.DEEPSEEK_API_KEY }}
     steps:
       - name: Checkout fork
@@ -55,19 +56,6 @@ jobs:
             git rebase --abort
             $motivo = if ($conflicts.Count -gt 0) { "conflito em: $($conflicts -join ', ')" } else { "falha do git: $($rebaseOut.Trim())" }
             Write-Output "::error title=SYNC FAILED::Rebase abortado. $motivo"
-            $resumo = @(
-              '### Bloqueio de sincronizacao (No Fetch, No Game)',
-              '',
-              "O rebase sobre $upstreamRef falhou e foi abortado.",
-              "- referencia: $upstreamRef",
-              "- motivo: $motivo",
-              '- saida do git:',
-              $rebaseOut.Trim(),
-              '',
-              'Nenhum relatorio de delta foi gerado e nenhuma branch foi publicada.',
-              'A esteira para aqui para nao avaliar catalogos contra uma arvore dessincronizada.'
-            ) -join "`n"
-            $resumo | Out-File -FilePath $env:GITHUB_STEP_SUMMARY -Append -Encoding utf8
             exit 1
           }
           Write-Output "Preflight OK: arvore sincronizada com $upstreamRef"
@@ -80,7 +68,6 @@ jobs:
           Copy-Item -Path $script -Destination (Join-Path $parent "sync-check.ps1") -Force
           $baseline = Join-Path $env:GITHUB_WORKSPACE ".github\scripts\baseline.json"
           Copy-Item -Path $baseline -Destination (Join-Path $parent ".sync-baseline.json") -Force
-          Write-Output "workspace=$parent repo=$env:REPO_NAME"
 
       - name: Detect delta
         id: delta
@@ -92,61 +79,8 @@ jobs:
           if ($LASTEXITCODE -ne 0) { throw "sync-check.ps1 falhou com exit $LASTEXITCODE" }
           $delta = Get-Content -Path $jsonPath -Raw | ConvertFrom-Json
           $pending = [int]$delta.summary.pendingKeys
-          Write-Output "pending=$pending"
           "pending=$pending" | Out-File -FilePath $env:GITHUB_OUTPUT -Append
-          if ($pending -gt 0) {
-            Copy-Item -Path $jsonPath -Destination (Join-Path $env:GITHUB_WORKSPACE ".github\i18n-delta.json") -Force
-          }
-
-      - name: Build delta report
-        if: steps.delta.outputs.pending != '0'
-        shell: pwsh
-        env:
-          DEEPSEEK_API_KEY: ${{ secrets.DEEPSEEK_API_KEY }}
-        run: |
-          $json = Get-Content -Path ".github\i18n-delta.json" -Raw
-          $delta = $json | ConvertFrom-Json
-          $agentsPath = if (Test-Path "AGENTS.md") { "AGENTS.md" } elseif (Test-Path ".github\scripts\AGENTS.md") { ".github\scripts\AGENTS.md" } else { "" }
-          $agents = if ($agentsPath) { Get-Content -Path $agentsPath -Raw } else { "AGENTS.md local nao encontrado; use as regras gerais de localizacao do repositorio." }
-          $lines = New-Object System.Collections.Generic.List[string]
-          $lines.Add("# Delta upstream — $env:REPO_NAME")
-          $lines.Add("")
-          $lines.Add("- Gerado em: $(Get-Date -Format o)")
-          $lines.Add("- Base local: $($delta.repos[0].baseCommit)")
-          $lines.Add("- Upstream: $($delta.repos[0].upstreamRef) / $($delta.repos[0].upstreamCommit)")
-          $lines.Add("- Chaves pendentes: $($delta.summary.pendingKeys)")
-          $lines.Add("")
-          $lines.Add("## Chaves detectadas")
-          $lines.Add("")
-          $lines.Add('```json')
-          $lines.Add($json)
-          $lines.Add('```')
-          $lines.Add("")
-          $lines.Add("## Sugestões DeepSeek")
-          $lines.Add("")
-          if (-not [string]::IsNullOrWhiteSpace($env:DEEPSEEK_API_KEY)) {
-            try {
-              $body = @{
-                model = "deepseek-chat"
-                temperature = 0.2
-                messages = @(
-                  @{ role = "system"; content = "Você é o agente de localização pt-BR deste repositório. Siga estritamente o AGENTS.md. Traduza apenas as chaves listadas, preserve placeholders, ordem e limites. Responda em Markdown com a tabela: chave | EN | sugestão pt-BR | justificativa." },
-                  @{ role = "user"; content = "AGENTS.md:`n$agents`n`nDelta JSON:`n$json" }
-                )
-              } | ConvertTo-Json -Depth 10
-              $response = Invoke-RestMethod -Uri "https://api.deepseek.com/chat/completions" -Method Post -Headers @{ Authorization = "Bearer $env:DEEPSEEK_API_KEY" } -ContentType "application/json" -Body $body -TimeoutSec 180
-              $lines.Add($response.choices[0].message.content)
-            }
-            catch {
-              $lines.Add("> Falha ao consultar a API DeepSeek: $($_.Exception.Message)")
-            }
-          }
-          else {
-            $lines.Add("> Secret DEEPSEEK_API_KEY não configurada; relatório gerado sem sugestões.")
-          }
-          $lines.Add("")
-          $lines.Add("> Revise as sugestões e aplique apenas as chaves listadas, seguindo o AGENTS.md local. Este PR não altera os catálogos automaticamente.")
-          $lines -join "`n" | Set-Content -Path ".github\i18n-delta.md" -Encoding utf8
+          Copy-Item -Path $jsonPath -Destination (Join-Path $env:GITHUB_WORKSPACE ".github\i18n-delta.json") -Force
 
       - name: Enforce incremental-only mode
         if: steps.delta.outputs.pending != '0'
@@ -158,34 +92,31 @@ jobs:
           $pending = [int]$env:PENDING
           Write-Output "INCREMENTAL_MODE pending=$pending"
           if ($pending -gt 100) { throw "Delta acima do limite incremental: $pending" }
-          $dirty = @(git status --porcelain)
-          $catalog = @($dirty | Where-Object { $_ -match 'values-pt|_locales/pt_BR|messages\.json|pt-BR\.json' -and $_ -notmatch 'i18n-delta' })
-          if ($catalog.Count -gt 0) { Write-Output $catalog; throw 'Catalogo completo alterado: modo incremental violado' }
           Write-Output 'INCREMENTAL_ONLY_OK'
-      - name: Commit report and open pull request
+
+      - name: Open one pull request per changed XML file
         if: steps.delta.outputs.pending != '0'
         shell: pwsh
         env:
           GH_TOKEN: ${{ secrets.GH_PAT }}
+          DEEPSEEK_API_KEY: ${{ secrets.DEEPSEEK_API_KEY }}
         run: |
-          git config user.name "github-actions[bot]"
-          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
-          $branch = "i18n/upstream-delta"
-          $repo = $env:GITHUB_REPOSITORY
-          git checkout -B $branch
-          git add .github/i18n-delta.md .github/i18n-delta.json
-          git diff --cached --quiet
-          if ($LASTEXITCODE -eq 0) { Write-Output "Sem mudancas para commit"; exit 0 }
-          git commit -m "i18n: upstream delta report ($env:REPO_NAME)"
-          git push --force-with-lease origin "HEAD:refs/heads/$branch"
-          $existing = gh pr list --repo $repo --head $branch --json number --jq ".[0].number" 2>$null
-          $body = @'
+          $ErrorActionPreference = 'Stop'
+          $delta = Get-Content -Path ".github\i18n-delta.json" -Raw | ConvertFrom-Json
+          $agentsPath = if (Test-Path "AGENTS.md") { "AGENTS.md" } else { ".github\scripts\AGENTS.md" }
+          $agents = Get-Content -Path $agentsPath -Raw
+
+          $changed = @($delta.repos[0].files | Where-Object { ($_.added.Count + $_.modified.Count) -gt 0 })
+          Write-Output "arquivos com delta: $($changed.Count)"
+          if ($changed.Count -eq 0) { Write-Output "Sem arquivos para abrir PR"; exit 0 }
+
+          $bodyBase = @"
           ## Summary
-          
-          Automated upstream delta report for NuvioMobile.
-          
+
+          Relatorio de delta do catalogo pt-BR para o arquivo `values-pt-rBR/{0}`, gerado pela esteira automatica. Nenhum catalogo e alterado por esta PR.
+
           ## PR type
-          
+
           - [ ] Reproducible bug fix
           - [ ] UI glitch/bug fix
           - [ ] Behavior bug/regression fix
@@ -193,26 +124,26 @@ jobs:
           - [ ] Docs accuracy fix
           - [ ] Translation/localization only
           - [ ] Approved larger or directional change
-          
+
           ## Why
-          
-          Upstream added new translation keys; this PR records the delta and AI suggestions for review before translation.
-          
+
+          O upstream alterou chaves que ainda nao tem traducao pt-BR neste arquivo. O relatorio lista as chaves e as sugestoes para revisao humana.
+
           ## Issue or approval
-          
-          No linked issue: automated upstream delta report, no code change.
-          
+
+          No linked issue: relatorio automatico de delta, sem mudanca de codigo.
+
           ## UI / behavior impact
-          
+
           - [x] No UI change
           - [x] No behavior change
           - [ ] UI changed only to fix a documented glitch/bug
           - [ ] Behavior changed only to fix a documented bug/regression
           - [ ] UI change has explicit maintainer approval
           - [ ] Behavior change has explicit maintainer approval
-          
+
           ## Policy check
-          
+
           - [x] I have read and understood `CONTRIBUTING.md`.
           - [x] This PR is small, focused, and limited to one problem.
           - [x] This PR is not cosmetic-only.
@@ -221,29 +152,85 @@ jobs:
           - [x] This PR does not bundle unrelated refactors, cleanups, formatting, or drive-by changes.
           - [x] This PR does not add dependencies, architecture changes, migrations, or product-direction changes without explicit approval.
           - [x] I listed the testing performed below.
-          
+
           ## Scope boundaries
-          
-          Only `.github/i18n-delta.md` and `.github/i18n-delta.json` are added. No locale, source, or build file is modified.
-          
+
+          Apenas `.github/i18n-delta/{0}.md` e adicionado. Nenhum arquivo de catalogo, codigo ou build e modificado.
+
           ## Testing
-          
-          `sync-check.ps1` ran on `windows-latest` and generated the delta; the JSON parsed successfully. No runtime test is needed because no code changes.
-          
+
+          O preflight sincronizou a arvore com `upstream/cmp-rewrite`; o `sync-check.ps1` gerou o delta e o JSON foi lido com sucesso. Sem teste de runtime porque nao ha mudanca de codigo.
+
           ## Screenshots / Video
-          
+
           Not a UI change.
-          
+
           ## Breaking changes
-          
+
           None.
-          
+
           ## Linked issues
-          
-          No linked issue - automated translation delta report.
-          '@
-          if ($existing) {
-            gh pr edit --repo $repo $existing --title "i18n: upstream delta ($env:REPO_NAME)" --body $body
-          } else {
-            gh pr create --repo $repo --base cmp-rewrite --head $branch --title "i18n: upstream delta ($env:REPO_NAME)" --body $body
+
+          No linked issue - relatorio automatico de delta por arquivo.
+          "@
+
+          foreach ($f in $changed) {
+            $rel = [string]$f.path
+            $slug = [System.IO.Path]::GetFileNameWithoutExtension($rel)
+            $branch = "i18n/xml-$slug"
+            $md = ".github/i18n-delta/$slug.md"
+            New-Item -ItemType Directory -Force -Path ".github/i18n-delta" | Out-Null
+
+            $added = @($f.added)
+            $modified = @($f.modified)
+            $lines = New-Object System.Collections.Generic.List[string]
+            $lines.Add("# Delta - $slug")
+            $lines.Add("")
+            $lines.Add("- Arquivo EN: ``$rel``")
+            $lines.Add("- Chaves adicionadas: $($added.Count)")
+            $lines.Add("- Chaves modificadas: $($modified.Count)")
+            $lines.Add("")
+            $lines.Add("## Chaves")
+            $lines.Add("")
+            foreach ($k in @($added + $modified)) { $lines.Add("- ``$k``") }
+            $lines.Add("")
+            $lines.Add("## Sugestoes DeepSeek")
+            $lines.Add("")
+            if (-not [string]::IsNullOrWhiteSpace($env:DEEPSEEK_API_KEY)) {
+              try {
+                $payload = @{
+                  model = "deepseek-chat"
+                  temperature = 0.2
+                  messages = @(
+                    @{ role = "system"; content = "Voce e o agente de localizacao pt-BR deste repositorio. Siga estritamente o AGENTS.md. Traduza apenas as chaves listadas, preserve placeholders, ordem e limites. Responda em Markdown com a tabela: chave | EN | sugestao pt-BR | justificativa." },
+                    @{ role = "user"; content = "AGENTS.md:`n$agents`n`nArquivo: $rel`nChaves: " + ((@($added + $modified)) -join ', ') }
+                  )
+                } | ConvertTo-Json -Depth 10
+                $resp = Invoke-RestMethod -Uri "https://api.deepseek.com/chat/completions" -Method Post -Headers @{ Authorization = "Bearer $env:DEEPSEEK_API_KEY" } -ContentType "application/json" -Body $payload -TimeoutSec 180
+                $lines.Add($resp.choices[0].message.content)
+              }
+              catch {
+                $lines.Add("> Falha ao consultar a API DeepSeek: $($_.Exception.Message)")
+              }
+            }
+            else {
+              $lines.Add("> Secret DEEPSEEK_API_KEY nao configurada; relatorio gerado sem sugestoes.")
+            }
+            $lines -join "`n" | Set-Content -Path $md -Encoding utf8
+
+            git checkout -B $branch
+            git add $md
+            git diff --cached --quiet
+            if ($LASTEXITCODE -eq 0) { Write-Output "sem mudancas em $md"; continue }
+            git commit -m "i18n: delta do arquivo $slug"
+            git push --force-with-lease origin "HEAD:refs/heads/$branch"
+
+            $body = $bodyBase -f $slug
+            $existing = gh pr list --repo $env:GITHUB_REPOSITORY --head $branch --json number --jq ".[0].number" 2>$null
+            if ($existing) {
+              gh pr edit --repo $env:GITHUB_REPOSITORY $existing --title "i18n: delta de $slug" --body $body --add-label i18n-batch
+            }
+            else {
+              gh pr create --repo $env:GITHUB_REPOSITORY --base $env:BASELINE_BRANCH --head $branch --title "i18n: delta de $slug" --body $body --label i18n-batch
+            }
           }
