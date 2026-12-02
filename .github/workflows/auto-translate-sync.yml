@@ -40,24 +40,29 @@ jobs:
           $ErrorActionPreference = 'Stop'
           $upstreamRef = "upstream/$env:UPSTREAM_BRANCH"
 
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+
           git fetch upstream cmp-rewrite --prune --no-tags
           if ($LASTEXITCODE -ne 0) { throw "git fetch upstream cmp-rewrite falhou" }
 
           git rev-parse --verify --quiet $upstreamRef | Out-Null
           if ($LASTEXITCODE -ne 0) { throw "referencia $upstreamRef indisponivel apos o fetch" }
 
-          git rebase $upstreamRef
+          $rebaseOut = (git rebase $upstreamRef 2>&1 | Out-String)
           if ($LASTEXITCODE -ne 0) {
             $conflicts = @(git diff --name-only --diff-filter=U)
             git rebase --abort
-            $lista = if ($conflicts.Count -gt 0) { $conflicts -join ', ' } else { 'nao listavel' }
-            Write-Output "::error title=SYNC CONFLICT::Rebase abortado. Conflito com $upstreamRef -> $lista"
+            $motivo = if ($conflicts.Count -gt 0) { "conflito em: $($conflicts -join ', ')" } else { "falha do git: $($rebaseOut.Trim())" }
+            Write-Output "::error title=SYNC FAILED::Rebase abortado. $motivo"
             $resumo = @(
               '### Bloqueio de sincronizacao (No Fetch, No Game)',
               '',
               "O rebase sobre $upstreamRef falhou e foi abortado.",
               "- referencia: $upstreamRef",
-              "- arquivos em conflito: $lista",
+              "- motivo: $motivo",
+              '- saida do git:',
+              $rebaseOut.Trim(),
               '',
               'Nenhum relatorio de delta foi gerado e nenhuma branch foi publicada.',
               'A esteira para aqui para nao avaliar catalogos contra uma arvore dessincronizada.'
