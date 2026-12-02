@@ -52,3 +52,4 @@
 - A PR contém exclusivamente o arquivo do seu lote, mais nada: sem `AGENTS.md`, sem `baseline.json`, sem `.github/`.
 - O envio ao repositório oficial é consolidado, não por arquivo: quando a última PR de tradução é mesclada, a fila zera e o workflow `upstream-contribute.yml` abre uma única PR em `NuvioMedia/NuvioMobile` com o diretório `values-pt-rBR/` inteiro, a partir de `upstream/cmp-rewrite`.
 - Enquanto houver qualquer PR aberta com `i18n-batch`, o envio consolidado permanece bloqueado; o workflow apenas registra a fila pendente.
+- **Idioma por destino:** toda PR submetida ao repositório oficial (`NuvioMedia/NuvioMobile`) é redigida integralmente em inglês, idioma nativo do projeto, incluindo título, corpo e as 11 seções do template. O português brasileiro fica reservado às PRs de revisão interna no fork.

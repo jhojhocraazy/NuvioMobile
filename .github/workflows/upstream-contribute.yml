@@ -113,7 +113,7 @@ jobs:
           $body = @'
           ## Summary
 
-          Envio consolidado do catalogo pt-BR aprovado no fork. A branch nasce de `upstream/cmp-rewrite` e recebe exclusivamente o diretorio `composeApp/src/commonMain/composeResources/values-pt-rBR/` do fork.
+          Consolidated pt-BR catalog approved in the fork. The branch starts from `upstream/cmp-rewrite` and carries only the fork's `composeApp/src/commonMain/composeResources/values-pt-rBR/` directory.
 
           ## PR type
 
@@ -127,11 +127,11 @@ jobs:
 
           ## Why
 
-          O catalogo pt-BR do fork foi revisado por arquivo e a fila de lotes zerou. Este envio leva apenas traducoes, sem codigo, sem workflow e sem scripts.
+          The fork's pt-BR catalog was reviewed file by file and the batch queue reached zero. This change ships translations only: no code, no workflow and no scripts.
 
           ## Issue or approval
 
-          No linked issue: translation/localization only, sem mudanca de UI, comportamento ou codigo.
+          No linked issue: translation/localization only, with no UI, behavior or code change.
 
           ## UI / behavior impact
 
@@ -155,11 +155,11 @@ jobs:
 
           ## Scope boundaries
 
-          Somente `composeApp/src/commonMain/composeResources/values-pt-rBR/`. `AGENTS.md`, `.github/` e `baseline.json` ficam fora do envio.
+          Only `composeApp/src/commonMain/composeResources/values-pt-rBR/`. `AGENTS.md`, `.github/` and `baseline.json` stay out of this change.
 
           ## Testing
 
-          Todos os arquivos XML do diretorio foram validados com parser sintatico antes do commit. Nenhum arquivo de codigo foi alterado.
+          Every XML file in the directory was validated with a syntax parser before the commit. No code file was modified.
 
           ## Screenshots / Video
 
@@ -179,7 +179,7 @@ jobs:
           for ($tentativa = 1; $tentativa -le $maxTentativas; $tentativa++) {
             $existing = gh pr list --repo NuvioMedia/NuvioMobile --state open --head $head --json number --jq ".[0].number" 2>$null
             if ($existing) {
-              gh pr edit --repo NuvioMedia/NuvioMobile $existing --title "i18n(pt-BR): catalogo consolidado do fork" --body $body
+              gh pr edit --repo NuvioMedia/NuvioMobile $existing --title "i18n(pt-BR): consolidated pt-BR catalog from the fork" --body $body
               if ($LASTEXITCODE -eq 0) {
                 Write-Output "PR atualizada: https://github.com/NuvioMedia/NuvioMobile/pull/$existing"
                 $ok = $true
@@ -187,7 +187,7 @@ jobs:
               }
             }
             else {
-              gh pr create --repo NuvioMedia/NuvioMobile --base $env:UPSTREAM_BRANCH --head $head --title "i18n(pt-BR): catalogo consolidado do fork" --body $body
+              gh pr create --repo NuvioMedia/NuvioMobile --base $env:UPSTREAM_BRANCH --head $head --title "i18n(pt-BR): consolidated pt-BR catalog from the fork" --body $body
               if ($LASTEXITCODE -eq 0) {
                 $ok = $true
                 break
