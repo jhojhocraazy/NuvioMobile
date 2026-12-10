@@ -1,0 +1,52 @@
+# Delta - strings
+
+- Arquivo EN: `composeApp/src/commonMain/composeResources/values/strings.xml`
+- Chaves adicionadas: 43
+- Chaves modificadas: 1
+
+## Chaves
+
+- `calendar_aired`
+- `calendar_day_empty`
+- `calendar_empty_subtitle`
+- `calendar_empty_title`
+- `calendar_episode_count`
+- `calendar_next_airing`
+- `calendar_next_month`
+- `calendar_premiere`
+- `calendar_previous_month`
+- `calendar_title`
+- `calendar_today`
+- `calendar_tomorrow`
+- `calendar_upcoming`
+- `calendar_updating`
+- `calendar_view_agenda`
+- `calendar_view_month`
+- `calendar_yesterday`
+- `cd_in_library`
+- `cw_premiere`
+- `cw_premiere_date`
+- `cw_premiere_in_days`
+- `cw_premiere_today`
+- `cw_premiere_tomorrow`
+- `player_android_libmpv_output_gpu_desc`
+- `player_android_libmpv_output_gpu_next_desc`
+- `player_still_watching_countdown`
+- `player_still_watching_exit`
+- `player_still_watching_title`
+- `settings_appearance_app_icon_gold`
+- `settings_continue_watching_blur_calendar_title`
+- `settings_continue_watching_calendar_only_description`
+- `settings_continue_watching_show_premieres_description`
+- `settings_continue_watching_show_premieres_title`
+- `settings_continue_watching_use_episode_thumbnails_calendar_title`
+- `settings_homescreen_addon_catalog_count`
+- `settings_homescreen_follow_addons_order`
+- `settings_homescreen_follow_addons_order_description`
+- `settings_meta_hero_trailer_playback_description_direct_only`
+- `settings_playback_still_watching`
+- `settings_playback_still_watching_description`
+- `settings_playback_still_watching_threshold`
+- `settings_playback_subtitle_show_preferred_only_needs_language`
+- `settings_poster_show_library_badge`
+- `settings_advanced_clear_cw_cache_subtitle`
